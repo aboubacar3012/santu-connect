@@ -110,10 +110,10 @@ let mainWindow = null;
 const createWindow = () => {
   // Création de la fenêtre avec ses propriétés
   const win = new BrowserWindow({
-    width: 800,              // Largeur initiale
-    height: 600,            // Hauteur initiale
-    minWidth: 600,          // Largeur minimale
-    minHeight: 400,         // Hauteur minimale
+    width: 1000,              // Largeur initiale
+    height: 800,            // Hauteur initiale
+    minWidth: 800,          // Largeur minimale
+    minHeight: 600,         // Hauteur minimale
     backgroundColor: "#1e1e1e",  // Couleur de fond (thème sombre)
     autoHideMenuBar: true,  // Masquer automatiquement le menu bar (Windows/Linux)
     webPreferences: {

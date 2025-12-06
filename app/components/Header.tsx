@@ -19,7 +19,7 @@ export default function Header({ tabs, activeTabId, onNewTab, onCloseTab, onSele
   const terminalTabs = tabs.filter(tab => tab.type === "terminal");
   return (
     <div 
-      className="fixed top-0 left-0 right-0 z-50 bg-[#2d2d30] border-b border-[#3e3e42] h-10 flex items-center justify-between transition-all duration-200"
+      className="fixed top-0 left-0 right-0 z-50 bg-[#252526] border-b border-[#3e3e42] h-10 flex items-center justify-between transition-all duration-200"
       style={isSidebarOpen ? { left: "256px" } : {}}
     >
       <div className="flex items-center justify-start flex-1 px-2 gap-1 overflow-x-auto">
@@ -28,7 +28,7 @@ export default function Header({ tabs, activeTabId, onNewTab, onCloseTab, onSele
           <button
             onClick={onToggleSidebar}
             className={`p-1.5 text-gray-400 hover:text-white hover:bg-[#3e3e42]/50 rounded-md transition-colors mr-1 ${
-              isSidebarOpen ? "bg-[#3e3e42] text-white" : ""
+              isSidebarOpen ? "bg-[#252526] text-white" : ""
             }`}
             title={isSidebarOpen ? "Fermer le panneau" : "Ouvrir le panneau"}
           >
