@@ -8,16 +8,21 @@
     "buildold": "next build",
     "start": "next start",
     "lint": "eslint",
+    "postinstall": "CXXFLAGS='-std=c++20' CPPFLAGS='-std=c++20' electron-rebuild",
     "dev": "concurrently -n \"NEXT,ELECTRON\" -c \"yellow,blue\" --kill-others \"next dev --webpack\" \"electron .\"",
     "build": "next build --webpack && electron-builder"
   },
   "dependencies": {
+    "@xterm/addon-fit": "^0.10.0",
     "electron-serve": "^3.0.0",
     "next": "16.0.7",
+    "node-pty": "^1.0.0",
     "react": "19.2.0",
-    "react-dom": "19.2.0"
+    "react-dom": "19.2.0",
+    "xterm": "^5.3.0"
   },
   "devDependencies": {
+    "@electron/rebuild": "^3.6.0",
     "@tailwindcss/postcss": "^4.1.17",
     "@types/node": "^20",
     "@types/react": "^19",
