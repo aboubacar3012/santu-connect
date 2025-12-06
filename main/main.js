@@ -13,7 +13,7 @@
  */
 
 // Import des modules Electron nécessaires
-const { app, BrowserWindow, ipcMain } = require("electron");
+const { app, BrowserWindow, ipcMain, Menu } = require("electron");
 // Module pour servir les fichiers statiques en mode production
 // electron-serve v3 est un module ES6, donc il faut accéder à .default
 let serve;
@@ -100,6 +100,7 @@ const createWindow = () => {
     minWidth: 600,          // Largeur minimale
     minHeight: 400,         // Hauteur minimale
     backgroundColor: "#1e1e1e",  // Couleur de fond (thème sombre)
+    autoHideMenuBar: true,  // Masquer automatiquement le menu bar (Windows/Linux)
     webPreferences: {
       // Chemin vers le script de préchargement qui expose l'API Electron au renderer
       preload: path.join(__dirname, "preload.js"),
@@ -114,6 +115,11 @@ const createWindow = () => {
 
   // Sauvegarder la référence de la fenêtre principale
   mainWindow = win;
+
+  // Masquer le menu bar sur la fenêtre (fonctionne sur toutes les plateformes)
+  win.setMenuBarVisibility(false);
+  // Supprimer complètement le menu (macOS)
+  win.setAutoHideMenuBar(true);
 
   // Afficher la fenêtre en plein écran par défaut pour une meilleure expérience utilisateur
   win.maximize();
@@ -161,6 +167,25 @@ const createWindow = () => {
 // Événement déclenché quand Electron est prêt à créer des fenêtres
 // C'est le point d'entrée principal de l'application
 app.on("ready", () => {
+    // Sur macOS, créer un menu minimal (vide) car macOS affiche toujours un menu par défaut
+    // Sur Windows/Linux, le menu est masqué avec autoHideMenuBar
+    if (process.platform === "darwin") {
+        // Menu minimal pour macOS (obligatoire pour le système)
+        const template = [
+            {
+                label: app.name,
+                submenu: [
+                    { role: "quit" }
+                ]
+            }
+        ];
+        const menu = Menu.buildFromTemplate(template);
+        Menu.setApplicationMenu(menu);
+    } else {
+        // Sur Windows/Linux, supprimer complètement le menu
+        Menu.setApplicationMenu(null);
+    }
+    
     createWindow();
 });
 
