@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Plus, Pencil, Server, Loader2 } from "lucide-react";
+import { Plus, Pencil, Server, Loader2, Trash2 } from "lucide-react";
 import ServerForm, { ServerFormData } from "./ServerForm";
 import { useServersContext } from "../../hooks/ServersContext";
 import { Server as ServerType } from "../../hooks/useServers";
@@ -11,7 +11,7 @@ export default function ServersSection() {
   const [showForm, setShowForm] = useState(false);
   const [serverToEdit, setServerToEdit] = useState<ServerType | null>(null);
   const [connectingServerId, setConnectingServerId] = useState<string | null>(null);
-  const { servers, isLoading } = useServersContext();
+  const { servers, isLoading, removeServer } = useServersContext();
   const { connectToServer } = useSSHConnection();
 
   const handleAddServer = () => {
@@ -23,6 +23,13 @@ export default function ServersSection() {
     e.stopPropagation();
     setServerToEdit(server);
     setShowForm(true);
+  };
+
+  const handleDeleteServer = (server: ServerType, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (confirm(`Êtes-vous sûr de vouloir supprimer "${server.name}" ?`)) {
+      removeServer(server.id);
+    }
   };
 
   const handleFormClose = () => {
@@ -134,13 +141,22 @@ export default function ServersSection() {
                             )}
                           </div>
                           {!isConnecting && (
-                            <button
-                              onClick={(e) => handleEditServer(server, e)}
-                              className="opacity-0 group-hover:opacity-100 p-1 text-gray-400 hover:text-white hover:bg-[#3e3e42] rounded transition-all flex-shrink-0"
-                              title="Modifier le serveur"
-                            >
-                              <Pencil size={12} />
-                            </button>
+                            <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                              <button
+                                onClick={(e) => handleEditServer(server, e)}
+                                className="p-1 text-gray-400 hover:text-white hover:bg-[#3e3e42] rounded transition-all flex-shrink-0"
+                                title="Modifier le serveur"
+                              >
+                                <Pencil size={12} />
+                              </button>
+                              <button
+                                onClick={(e) => handleDeleteServer(server, e)}
+                                className="p-1 text-gray-400 hover:text-red-400 hover:bg-[#3e3e42] rounded transition-all flex-shrink-0"
+                                title="Supprimer le serveur"
+                              >
+                                <Trash2 size={12} />
+                              </button>
+                            </div>
                           )}
                         </div>
                       </div>
