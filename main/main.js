@@ -15,7 +15,30 @@
 // Import des modules Electron nécessaires
 const { app, BrowserWindow, ipcMain } = require("electron");
 // Module pour servir les fichiers statiques en mode production
-const serve = require("electron-serve");
+// electron-serve v3 est un module ES6, donc il faut accéder à .default
+let serve;
+try {
+  const serveModule = require("electron-serve");
+  // electron-serve v3 exporte la fonction via .default (module ES6)
+  // Essayer d'abord .default, puis l'export direct en fallback
+  serve = (serveModule && typeof serveModule.default === "function") 
+    ? serveModule.default 
+    : (typeof serveModule === "function" ? serveModule : null);
+  
+  // Vérifier que serve est bien une fonction
+  if (!serve || typeof serve !== "function") {
+    console.error("electron-serve is not a function. Module structure:", {
+      hasDefault: !!serveModule.default,
+      defaultType: typeof serveModule.default,
+      moduleType: typeof serveModule,
+      keys: Object.keys(serveModule || {})
+    });
+    serve = null;
+  }
+} catch (error) {
+  console.error("Error loading electron-serve:", error);
+  serve = null;
+}
 // Module Node.js pour gérer les chemins de fichiers
 const path = require("path");
 // Module pour créer des terminaux pseudo-TTY (pseudo-terminal)
@@ -27,7 +50,7 @@ const pty = require("node-pty");
  * En mode production (app.isPackaged = true), on sert les fichiers depuis le dossier "out"
  * En mode développement, cette variable reste null car on utilise le serveur Next.js
  */
-const appServe = app.isPackaged ? serve({
+const appServe = app.isPackaged && serve ? serve({
   directory: path.join(__dirname, "../out")
 }) : null;
 
@@ -78,10 +101,25 @@ const createWindow = () => {
   // Charger le contenu selon le mode (production ou développement)
   if (app.isPackaged) {
     // MODE PRODUCTION : Charger les fichiers statiques depuis le dossier "out"
-    appServe(win).then(() => {
-      // Charger l'application via le protocole personnalisé "app://"
-      win.loadURL("app://-");
-    });
+    if (appServe) {
+      // Utiliser electron-serve si disponible (méthode recommandée)
+      appServe(win).then(() => {
+        // Charger l'application via le protocole personnalisé "app://"
+        win.loadURL("app://-");
+      }).catch((error) => {
+        console.error("Error serving app:", error);
+        // Fallback : charger directement depuis le système de fichiers
+        const indexPath = path.join(__dirname, "../out/index.html");
+        win.loadFile(indexPath);
+      });
+    } else {
+      // Fallback si electron-serve n'est pas disponible
+      // Charger directement depuis le système de fichiers
+      const indexPath = path.join(__dirname, "../out/index.html");
+      win.loadFile(indexPath).catch((error) => {
+        console.error("Error loading index.html:", error);
+      });
+    }
   } else {
     // MODE DÉVELOPPEMENT : Charger depuis le serveur Next.js local
     win.loadURL("http://localhost:3000");
