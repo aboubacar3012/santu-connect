@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { X, Server } from "lucide-react";
+import { X, Server, Key, Lock } from "lucide-react";
 import { useServersContext } from "../../hooks/ServersContext";
+import { useCredentialsContext } from "../../hooks/CredentialsContext";
 
 interface ServerFormProps {
   onClose: () => void;
@@ -22,6 +23,8 @@ export interface ServerFormData {
 
 export default function ServerForm({ onClose, onSubmit, serverToEdit }: ServerFormProps) {
   const { addServer, updateServer } = useServersContext();
+  const { credentials } = useCredentialsContext();
+  const [selectedCredentialId, setSelectedCredentialId] = useState<string>("");
   const [formData, setFormData] = useState<ServerFormData>(() => {
     // Si on édite un serveur, pré-remplir le formulaire
     if (serverToEdit) {
@@ -45,6 +48,33 @@ export default function ServerForm({ onClose, onSubmit, serverToEdit }: ServerFo
       sshKey: "",
     };
   });
+
+  // Gérer la sélection d'un credential
+  const handleCredentialSelect = (credentialId: string) => {
+    setSelectedCredentialId(credentialId);
+    
+    if (credentialId) {
+      const credential = credentials.find((c) => c.id === credentialId);
+      if (credential) {
+        setFormData((prev) => ({
+          ...prev,
+          username: credential.username || prev.username,
+          authType: credential.type,
+          ...(credential.type === "sshkey" && { sshKey: credential.sshKey || "", password: "" }),
+          ...(credential.type === "password" && { password: credential.password || "", sshKey: "" }),
+        }));
+      }
+    } else {
+      // Réinitialiser les champs credentials si aucun credential n'est sélectionné
+      setFormData((prev) => ({
+        ...prev,
+        username: "",
+        password: "",
+        sshKey: "",
+        authType: "password",
+      }));
+    }
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -72,6 +102,7 @@ export default function ServerForm({ onClose, onSubmit, serverToEdit }: ServerFo
       password: "",
       sshKey: "",
     });
+    setSelectedCredentialId("");
     onClose();
   };
 
@@ -152,72 +183,112 @@ export default function ServerForm({ onClose, onSubmit, serverToEdit }: ServerFo
           <h4 className="text-xs font-semibold text-gray-300 mb-2">Credentials</h4>
           
           <div className="space-y-2.5">
-            <div>
-              <label className="block text-xs text-gray-400 mb-1">Username</label>
-              <input
-                type="text"
-                value={formData.username}
-                onChange={(e) => setFormData({ ...formData, username: e.target.value })}
-                className="w-full px-2 py-1.5 bg-[#1e1e1e] border border-[#3e3e42] rounded text-white text-sm focus:outline-none focus:border-blue-500"
-                placeholder="root"
-                required
-              />
-            </div>
-
-            {/* Toggle entre Password et SSH Key */}
-            <div>
-              <label className="block text-xs text-gray-400 mb-1.5">Méthode d'authentification</label>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => setFormData({ ...formData, authType: "password" })}
-                  className={`flex-1 px-2 py-1.5 text-xs rounded transition-colors ${
-                    formData.authType === "password"
-                      ? "bg-blue-500 text-white"
-                      : "bg-[#1e1e1e] border border-[#3e3e42] text-gray-300 hover:bg-[#2d2d30]"
-                  }`}
-                >
-                  Mot de passe
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setFormData({ ...formData, authType: "sshkey" })}
-                  className={`flex-1 px-2 py-1.5 text-xs rounded transition-colors ${
-                    formData.authType === "sshkey"
-                      ? "bg-blue-500 text-white"
-                      : "bg-[#1e1e1e] border border-[#3e3e42] text-gray-300 hover:bg-[#2d2d30]"
-                  }`}
-                >
-                  SSH Key
-                </button>
-              </div>
-            </div>
-
-            {/* Champ Password ou SSH Key selon le choix */}
-            {formData.authType === "password" ? (
+            {/* Sélecteur de credential existant */}
+            {credentials.length > 0 && (
               <div>
-                <label className="block text-xs text-gray-400 mb-1">Mot de passe</label>
-                <input
-                  type="password"
-                  value={formData.password || ""}
-                  onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                <label className="block text-xs text-gray-400 mb-1">
+                  Utiliser un credential existant (optionnel)
+                </label>
+                <select
+                  value={selectedCredentialId}
+                  onChange={(e) => handleCredentialSelect(e.target.value)}
                   className="w-full px-2 py-1.5 bg-[#1e1e1e] border border-[#3e3e42] rounded text-white text-sm focus:outline-none focus:border-blue-500"
-                  placeholder="••••••••"
-                  required
-                />
+                >
+                  <option value="">-- Aucun (saisie manuelle) --</option>
+                  {credentials.map((cred) => (
+                    <option key={cred.id} value={cred.id}>
+                      {cred.name} ({cred.type === "sshkey" ? "SSH Key" : "Password"})
+                    </option>
+                  ))}
+                </select>
+                {selectedCredentialId && (
+                  <p className="text-xs text-gray-500 mt-1 flex items-center gap-1">
+                    {credentials.find((c) => c.id === selectedCredentialId)?.type === "sshkey" ? (
+                      <Key size={12} />
+                    ) : (
+                      <Lock size={12} />
+                    )}
+                    Credential sélectionné
+                  </p>
+                )}
               </div>
-            ) : (
-              <div>
-                <label className="block text-xs text-gray-400 mb-1">SSH Key</label>
-                <textarea
-                  value={formData.sshKey || ""}
-                  onChange={(e) => setFormData({ ...formData, sshKey: e.target.value })}
-                  className="w-full px-2 py-1.5 bg-[#1e1e1e] border border-[#3e3e42] rounded text-white text-xs focus:outline-none focus:border-blue-500 font-mono"
-                  placeholder="-----BEGIN RSA PRIVATE KEY-----..."
-                  rows={3}
-                  required
-                />
-              </div>
+            )}
+
+            {/* Afficher les champs de credentials uniquement si aucun credential n'est sélectionné */}
+            {!selectedCredentialId && (
+              <>
+                <div>
+                  <label className="block text-xs text-gray-400 mb-1">Username</label>
+                  <input
+                    type="text"
+                    value={formData.username}
+                    onChange={(e) => setFormData({ ...formData, username: e.target.value })}
+                    className="w-full px-2 py-1.5 bg-[#1e1e1e] border border-[#3e3e42] rounded text-white text-sm focus:outline-none focus:border-blue-500"
+                    placeholder="root"
+                    required
+                  />
+                </div>
+
+                {/* Toggle entre Password et SSH Key */}
+                <div>
+                  <label className="block text-xs text-gray-400 mb-1.5">Méthode d'authentification</label>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFormData({ ...formData, authType: "password", sshKey: "" });
+                      }}
+                      className={`flex-1 px-2 py-1.5 text-xs rounded transition-colors ${
+                        formData.authType === "password"
+                          ? "bg-blue-500 text-white"
+                          : "bg-[#1e1e1e] border border-[#3e3e42] text-gray-300 hover:bg-[#2d2d30]"
+                      }`}
+                    >
+                      Mot de passe
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFormData({ ...formData, authType: "sshkey", password: "" });
+                      }}
+                      className={`flex-1 px-2 py-1.5 text-xs rounded transition-colors ${
+                        formData.authType === "sshkey"
+                          ? "bg-blue-500 text-white"
+                          : "bg-[#1e1e1e] border border-[#3e3e42] text-gray-300 hover:bg-[#2d2d30]"
+                      }`}
+                    >
+                      SSH Key
+                    </button>
+                  </div>
+                </div>
+
+                {/* Champ Password ou SSH Key selon le choix */}
+                {formData.authType === "password" ? (
+                  <div>
+                    <label className="block text-xs text-gray-400 mb-1">Mot de passe</label>
+                    <input
+                      type="password"
+                      value={formData.password || ""}
+                      onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                      className="w-full px-2 py-1.5 bg-[#1e1e1e] border border-[#3e3e42] rounded text-white text-sm focus:outline-none focus:border-blue-500"
+                      placeholder="••••••••"
+                      required
+                    />
+                  </div>
+                ) : (
+                  <div>
+                    <label className="block text-xs text-gray-400 mb-1">SSH Key</label>
+                    <textarea
+                      value={formData.sshKey || ""}
+                      onChange={(e) => setFormData({ ...formData, sshKey: e.target.value })}
+                      className="w-full px-2 py-1.5 bg-[#1e1e1e] border border-[#3e3e42] rounded text-white text-xs focus:outline-none focus:border-blue-500 font-mono"
+                      placeholder="-----BEGIN RSA PRIVATE KEY-----..."
+                      rows={3}
+                      required
+                    />
+                  </div>
+                )}
+              </>
             )}
           </div>
         </div>

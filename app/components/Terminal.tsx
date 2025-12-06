@@ -36,15 +36,22 @@ declare global {
         getHome: () => Promise<{ success: boolean; homePath?: string; error?: string }>;
         list: (localPath: string) => Promise<{ success: boolean; files?: Array<{ name: string; type: "folder" | "file"; size?: string; modified?: string; permissions?: string }>; error?: string }>;
       };
+      // APIs SSH pour les connexions terminal distantes
+      ssh?: {
+        connect: (config: { host: string; port?: number; username: string; authType: "password" | "sshkey"; password?: string; sshKey?: string }) => Promise<{ success: boolean; error?: string; connectionId?: string }>;
+        createTerminal: (connectionId: string, tabId: string) => Promise<{ success: boolean; error?: string }>;
+        disconnect: (connectionId: string) => Promise<{ success: boolean; error?: string }>;
+      };
     };
   }
 }
 
 interface TerminalComponentProps {
   tabId: string;
+  sshConnectionId?: string;
 }
 
-export default function TerminalComponent({ tabId }: TerminalComponentProps) {
+export default function TerminalComponent({ tabId, sshConnectionId }: TerminalComponentProps) {
   const terminalRef = useRef<HTMLDivElement>(null);
   const terminalInstanceRef = useRef<any>(null);
   const fitAddonRef = useRef<any>(null);
@@ -139,13 +146,25 @@ export default function TerminalComponent({ tabId }: TerminalComponentProps) {
 
       // Créer le processus PTY pour cet onglet spécifique
       if (window.electronAPI) {
-        window.electronAPI.terminal.create(tabId).then((result) => {
-          if (result.success) {
-            setIsReady(true);
-          } else {
-            term.writeln(`\x1b[31mError creating terminal: ${result.error}\x1b[0m`);
-          }
-        });
+        // Si c'est une connexion SSH, créer le terminal SSH
+        if (sshConnectionId && window.electronAPI.ssh) {
+          window.electronAPI.ssh.createTerminal(sshConnectionId, tabId).then((result) => {
+            if (result.success) {
+              setIsReady(true);
+            } else {
+              term.writeln(`\x1b[31mError creating SSH terminal: ${result.error}\x1b[0m`);
+            }
+          });
+        } else {
+          // Sinon, créer un terminal local normal
+          window.electronAPI.terminal.create(tabId).then((result) => {
+            if (result.success) {
+              setIsReady(true);
+            } else {
+              term.writeln(`\x1b[31mError creating terminal: ${result.error}\x1b[0m`);
+            }
+          });
+        }
 
         // Écouter les données du terminal (filtrer par tabId)
         window.electronAPI.terminal.onData((dataTabId, data) => {
@@ -203,11 +222,11 @@ export default function TerminalComponent({ tabId }: TerminalComponentProps) {
       // Ne pas nettoyer ici car on veut conserver le terminal
       // Le cleanup se fera uniquement si l'onglet est fermé
     };
-  }, [isMounted, tabId]);
+  }, [isMounted, tabId, sshConnectionId]);
 
   return (
     <div className="absolute inset-0 bg-[#1e1e1e] flex flex-col">
-      <div className="flex-1 p-4 pt-14">
+      <div className="flex-1 p-4">
         <div ref={terminalRef} className="h-full w-full" />
       </div>
     </div>

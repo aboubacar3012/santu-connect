@@ -48,6 +48,8 @@ const fs = require("fs").promises;
 const pty = require("node-pty");
 // Module pour les connexions SFTP
 const Client = require("ssh2-sftp-client");
+// Module pour les connexions SSH (utilisé pour les terminaux distants)
+const { Client: SSH2Client } = require("ssh2");
 
 /**
  * Configuration du serveur de fichiers statiques
@@ -72,6 +74,13 @@ const ptyProcesses = new Map();
  * Permet de gérer plusieurs connexions SFTP simultanément, une par onglet
  */
 const sftpClients = new Map();
+
+/**
+ * Map pour stocker les connexions SSH par onglet (tabId)
+ * Structure : Map<tabId, { sshClient, ptyProcess }>
+ * Permet de gérer plusieurs connexions SSH simultanément, une par onglet terminal
+ */
+const sshConnections = new Map();
 
 /**
  * Référence à la fenêtre principale de l'application
@@ -281,7 +290,7 @@ ipcMain.on("terminal:write", (event, { tabId, data }) => {
  * Handler pour redimensionner le terminal
  * 
  * Quand l'utilisateur redimensionne la fenêtre ou l'onglet du terminal,
- * cette fonction met à jour la taille du PTY pour correspondre à la nouvelle taille.
+ * cette fonction met à jour la taille du PTY ou du stream SSH pour correspondre à la nouvelle taille.
  * 
  * @param {string} tabId - Identifiant de l'onglet
  * @param {number} cols - Nouveau nombre de colonnes
@@ -291,7 +300,7 @@ ipcMain.on("terminal:resize", (event, { tabId, cols, rows }) => {
     const ptyProcess = ptyProcesses.get(tabId);
     if (ptyProcess) {
         try {
-            // Redimensionner le PTY pour qu'il corresponde à la taille de l'affichage
+            // Redimensionner le PTY ou le stream SSH pour qu'il corresponde à la taille de l'affichage
             // Important pour que les applications en mode plein écran (comme vim, htop) fonctionnent correctement
             ptyProcess.resize(cols, rows);
         } catch (error) {
@@ -311,10 +320,28 @@ ipcMain.on("terminal:resize", (event, { tabId, cols, rows }) => {
 ipcMain.on("terminal:close", (event, tabId) => {
     const ptyProcess = ptyProcesses.get(tabId);
     if (ptyProcess) {
-        // Tuer le processus PTY
+        // Tuer le processus PTY ou fermer le stream SSH
         ptyProcess.kill();
         // Retirer le processus de la Map pour libérer la mémoire
         ptyProcesses.delete(tabId);
+    }
+    
+    // Nettoyer aussi la connexion SSH associée si elle existe
+    for (const [connectionId, connection] of sshConnections.entries()) {
+        if (connection.tabId === tabId) {
+            try {
+                if (connection.stream && !connection.stream.destroyed) {
+                    connection.stream.end();
+                }
+                if (connection.sshClient) {
+                    connection.sshClient.end();
+                }
+            } catch (error) {
+                console.error(`Error closing SSH connection for tab ${tabId}:`, error);
+            }
+            sshConnections.delete(connectionId);
+            break;
+        }
     }
 });
 
@@ -540,6 +567,234 @@ function formatFileSize(bytes) {
 }
 
 /**
+ * HANDLERS IPC POUR SSH (CONNEXIONS TERMINAL DISTANTES)
+ */
+
+/**
+ * Handler IPC pour tester et établir une connexion SSH
+ * La connexion est testée en arrière-plan avant de créer l'onglet
+ * 
+ * @param {Object} config - Configuration de connexion { host, port, username, authType, password?, sshKey? }
+ * @returns {Promise<Object>} - { success: boolean, error?: string, connectionId?: string }
+ */
+ipcMain.handle("ssh:connect", async (event, config) => {
+    try {
+        const { host, port = 22, username, authType, password, sshKey } = config;
+        
+        // Créer un client SSH
+        const sshClient = new SSH2Client();
+        
+        // Configuration de connexion
+        const connectionConfig = {
+            host,
+            port,
+            username,
+            readyTimeout: 10000, // 10 secondes de timeout
+            ...(authType === "password" && password && { password }),
+            ...(authType === "sshkey" && sshKey && { privateKey: sshKey }),
+        };
+
+        // Promesse pour gérer la connexion avec timeout
+        return new Promise((resolve) => {
+            let resolved = false;
+            const timeout = setTimeout(() => {
+                if (!resolved) {
+                    resolved = true;
+                    sshClient.end();
+                    resolve({ success: false, error: "Timeout: La connexion a pris trop de temps" });
+                }
+            }, 12000); // 12 secondes max
+
+            sshClient.on("ready", () => {
+                if (!resolved) {
+                    resolved = true;
+                    clearTimeout(timeout);
+                    
+                    // Générer un ID unique pour cette connexion
+                    const connectionId = `ssh-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+                    
+                    // Stocker la connexion (sans tabId pour l'instant, sera associé lors de la création du terminal)
+                    sshConnections.set(connectionId, { sshClient, tabId: null });
+                    
+                    resolve({ success: true, connectionId });
+                }
+            });
+
+            sshClient.on("error", (error) => {
+                if (!resolved) {
+                    resolved = true;
+                    clearTimeout(timeout);
+                    let errorMessage = "Erreur de connexion";
+                    
+                    if (error.message.includes("ECONNREFUSED")) {
+                        errorMessage = "Connexion refusée : Le serveur n'est pas accessible";
+                    } else if (error.message.includes("ETIMEDOUT") || error.message.includes("timeout")) {
+                        errorMessage = "Timeout : Le serveur ne répond pas";
+                    } else if (error.message.includes("ENOTFOUND")) {
+                        errorMessage = "Host introuvable : Vérifiez l'adresse IP ou le nom d'hôte";
+                    } else if (error.message.includes("authentication")) {
+                        errorMessage = "Échec d'authentification : Vérifiez vos identifiants";
+                    } else {
+                        errorMessage = error.message;
+                    }
+                    
+                    resolve({ success: false, error: errorMessage });
+                }
+            });
+
+            // Tenter la connexion
+            sshClient.connect(connectionConfig);
+        });
+    } catch (error) {
+        console.error("Error in ssh:connect:", error);
+        return { success: false, error: error.message || "Erreur inconnue lors de la connexion SSH" };
+    }
+});
+
+/**
+ * Handler IPC pour créer un terminal PTY connecté via SSH
+ * 
+ * @param {string} connectionId - ID de la connexion SSH établie
+ * @param {string} tabId - ID de l'onglet terminal
+ * @returns {Promise<Object>} - { success: boolean, error?: string }
+ */
+ipcMain.handle("ssh:createTerminal", async (event, connectionId, tabId) => {
+    try {
+        const connection = sshConnections.get(connectionId);
+        if (!connection || !connection.sshClient) {
+            return { success: false, error: "Connexion SSH introuvable" };
+        }
+
+        const { sshClient } = connection;
+        
+        // Vérifier que la connexion SSH est toujours active
+        if (!sshClient || !sshClient.config) {
+            return { success: false, error: "Connexion SSH fermée" };
+        }
+
+        // Mettre à jour le tabId dans la connexion
+        connection.tabId = tabId;
+
+        // Créer un shell interactif sur le serveur distant avec les dimensions du terminal
+        sshClient.shell({ 
+            term: "xterm-256color",
+            cols: 80,
+            rows: 24
+        }, (err, stream) => {
+            if (err) {
+                console.error("Error creating SSH shell:", err);
+                if (mainWindow && !mainWindow.isDestroyed()) {
+                    mainWindow.webContents.send("terminal:data", { tabId, data: `\r\n\x1b[31mErreur: ${err.message}\x1b[0m\r\n` });
+                }
+                return;
+            }
+
+            // Stocker le stream SSH dans la connexion
+            connection.stream = stream;
+
+            // Créer un objet proxy qui simule un PTY pour la compatibilité avec le système existant
+            let currentCols = 80;
+            let currentRows = 24;
+            const ptyProxy = {
+                write: (data) => {
+                    if (stream && !stream.destroyed) {
+                        stream.write(data);
+                    }
+                },
+                resize: (cols, rows) => {
+                    if (stream && !stream.destroyed) {
+                        currentCols = cols;
+                        currentRows = rows;
+                        // Utiliser setWindow si disponible, sinon ignorer (le redimensionnement sera géré par le shell)
+                        if (typeof stream.setWindow === "function") {
+                            try {
+                                stream.setWindow(rows, cols, 0, 0);
+                            } catch (error) {
+                                console.warn("Error resizing SSH terminal:", error);
+                            }
+                        }
+                    }
+                },
+                kill: () => {
+                    if (stream && !stream.destroyed) {
+                        stream.end();
+                    }
+                },
+                get cols() { return currentCols; },
+                get rows() { return currentRows; },
+                killed: false
+            };
+
+            // Stocker le proxy dans la Map (pour compatibilité avec le système existant)
+            ptyProcesses.set(tabId, ptyProxy);
+
+            // Données du Stream SSH -> Renderer (output serveur)
+            stream.on("data", (data) => {
+                if (mainWindow && !mainWindow.isDestroyed()) {
+                    mainWindow.webContents.send("terminal:data", { tabId, data: data.toString() });
+                }
+            });
+
+            // Gérer la fermeture du stream SSH
+            stream.on("close", () => {
+                ptyProxy.killed = true;
+                ptyProcesses.delete(tabId);
+                if (mainWindow && !mainWindow.isDestroyed()) {
+                    mainWindow.webContents.send("terminal:exit", { tabId, code: 0 });
+                }
+            });
+
+            stream.on("end", () => {
+                ptyProxy.killed = true;
+                ptyProcesses.delete(tabId);
+            });
+
+            stream.stderr.on("data", (data) => {
+                if (mainWindow && !mainWindow.isDestroyed()) {
+                    mainWindow.webContents.send("terminal:data", { tabId, data: data.toString() });
+                }
+            });
+        });
+
+        return { success: true };
+    } catch (error) {
+        console.error("Error in ssh:createTerminal:", error);
+        return { success: false, error: error.message };
+    }
+});
+
+/**
+ * Handler IPC pour fermer une connexion SSH
+ * 
+ * @param {string} connectionId - ID de la connexion SSH
+ * @returns {Promise<Object>} - { success: boolean, error?: string }
+ */
+ipcMain.handle("ssh:disconnect", async (event, connectionId) => {
+    try {
+        const connection = sshConnections.get(connectionId);
+        if (connection) {
+            if (connection.stream && !connection.stream.destroyed) {
+                connection.stream.end();
+            }
+            if (connection.sshClient) {
+                connection.sshClient.end();
+            }
+            if (connection.ptyProcess && !connection.ptyProcess.killed) {
+                connection.ptyProcess.kill();
+            }
+            if (connection.tabId) {
+                ptyProcesses.delete(connection.tabId);
+            }
+            sshConnections.delete(connectionId);
+        }
+        return { success: true };
+    } catch (error) {
+        console.error("Error disconnecting SSH:", error);
+        return { success: false, error: error.message };
+    }
+});
+
+/**
  * Nettoyer tous les processus PTY et connexions SFTP à la fermeture de l'application
  * 
  * Cette fonction est appelée avant que l'application ne se ferme complètement.
@@ -563,4 +818,22 @@ app.on("before-quit", async () => {
         }
     }
     sftpClients.clear();
+
+    // Fermer toutes les connexions SSH
+    for (const [connectionId, connection] of sshConnections.entries()) {
+        try {
+            if (connection.stream && !connection.stream.destroyed) {
+                connection.stream.end();
+            }
+            if (connection.sshClient) {
+                connection.sshClient.end();
+            }
+            if (connection.ptyProcess && !connection.ptyProcess.killed) {
+                connection.ptyProcess.kill();
+            }
+        } catch (error) {
+            console.error(`Error closing SSH connection ${connectionId}:`, error);
+        }
+    }
+    sshConnections.clear();
 });

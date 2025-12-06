@@ -20,7 +20,7 @@ export default function Header({ tabs, activeTabId, onNewTab, onCloseTab, onSele
   return (
     <div 
       className="fixed top-0 left-0 right-0 z-50 bg-[#2d2d30] border-b border-[#3e3e42] h-10 flex items-center justify-between transition-all duration-200"
-      style={isSidebarOpen ? { left: "192px" } : {}}
+      style={isSidebarOpen ? { left: "256px" } : {}}
     >
       <div className="flex items-center justify-start flex-1 px-2 gap-1 overflow-x-auto">
         {/* Bouton pour ouvrir/fermer le panneau latéral */}
@@ -41,7 +41,8 @@ export default function Header({ tabs, activeTabId, onNewTab, onCloseTab, onSele
         )}
         
         {/* Onglet SFTP à gauche */}
-        {sftpTab && (
+        {/* L'onglet SFTP ne peut pas être fermé */}
+        {/* {sftpTab && (
           <div
             className={`flex items-center gap-1 px-3 py-1.5 rounded-t-md transition-colors min-w-fit ${
               activeTabId === sftpTab.id
@@ -56,9 +57,9 @@ export default function Header({ tabs, activeTabId, onNewTab, onCloseTab, onSele
               <FolderTree size={14} className="flex-shrink-0" />
               <span>{sftpTab.name}</span>
             </button>
-            {/* L'onglet SFTP ne peut pas être fermé */}
+
           </div>
-        )}
+        )} */}
         
         {/* Liste des onglets Terminal */}
         {terminalTabs.map((tab) => (

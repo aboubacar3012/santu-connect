@@ -188,4 +188,37 @@ contextBridge.exposeInMainWorld("electronAPI", {
          */
         list: (localPath) => ipcRenderer.invoke("local:list", localPath),
     },
+    
+    /**
+     * APIs spécifiques à SSH (connexions terminal distantes)
+     * 
+     * Ces fonctions permettent de se connecter à des serveurs distants via SSH
+     * et de créer des terminaux interactifs sur ces serveurs.
+     */
+    ssh: {
+        /**
+         * Tester et établir une connexion SSH en arrière-plan
+         * 
+         * @param {Object} config - Configuration { host, port, username, authType, password?, sshKey? }
+         * @returns {Promise<Object>} - { success: boolean, error?: string, connectionId?: string }
+         */
+        connect: (config) => ipcRenderer.invoke("ssh:connect", config),
+        
+        /**
+         * Créer un terminal PTY connecté via SSH
+         * 
+         * @param {string} connectionId - ID de la connexion SSH établie
+         * @param {string} tabId - ID de l'onglet terminal
+         * @returns {Promise<Object>} - { success: boolean, error?: string }
+         */
+        createTerminal: (connectionId, tabId) => ipcRenderer.invoke("ssh:createTerminal", connectionId, tabId),
+        
+        /**
+         * Fermer une connexion SSH
+         * 
+         * @param {string} connectionId - ID de la connexion SSH
+         * @returns {Promise<Object>} - { success: boolean, error?: string }
+         */
+        disconnect: (connectionId) => ipcRenderer.invoke("ssh:disconnect", connectionId),
+    },
 });
