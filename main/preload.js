@@ -9,14 +9,15 @@ contextBridge.exposeInMainWorld("electronAPI", {
     },
     // APIs spécifiques au terminal
     terminal: {
-        create: () => ipcRenderer.invoke("terminal:create"),
-        write: (data) => ipcRenderer.send("terminal:write", data),
-        resize: (cols, rows) => ipcRenderer.send("terminal:resize", { cols, rows }),
+        create: (tabId) => ipcRenderer.invoke("terminal:create", tabId),
+        write: (tabId, data) => ipcRenderer.send("terminal:write", { tabId, data }),
+        resize: (tabId, cols, rows) => ipcRenderer.send("terminal:resize", { tabId, cols, rows }),
+        close: (tabId) => ipcRenderer.send("terminal:close", tabId),
         onData: (callback) => {
-            ipcRenderer.on("terminal:data", (event, data) => callback(data));
+            ipcRenderer.on("terminal:data", (event, { tabId, data }) => callback(tabId, data));
         },
         onExit: (callback) => {
-            ipcRenderer.on("terminal:exit", (event, code) => callback(code));
+            ipcRenderer.on("terminal:exit", (event, { tabId, code }) => callback(tabId, code));
         },
         removeAllListeners: (channel) => {
             ipcRenderer.removeAllListeners(channel);

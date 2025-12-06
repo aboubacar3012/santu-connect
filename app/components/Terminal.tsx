@@ -17,18 +17,23 @@ declare global {
   interface Window {
     electronAPI?: {
       terminal: {
-        create: () => Promise<{ success: boolean; error?: string }>;
-        write: (data: string) => void;
-        resize: (cols: number, rows: number) => void;
-        onData: (callback: (data: string) => void) => void;
-        onExit: (callback: (code: number) => void) => void;
+        create: (tabId: string) => Promise<{ success: boolean; error?: string }>;
+        write: (tabId: string, data: string) => void;
+        resize: (tabId: string, cols: number, rows: number) => void;
+        close: (tabId: string) => void;
+        onData: (callback: (tabId: string, data: string) => void) => void;
+        onExit: (callback: (tabId: string, code: number) => void) => void;
         removeAllListeners: (channel: string) => void;
       };
     };
   }
 }
 
-export default function TerminalComponent() {
+interface TerminalComponentProps {
+  tabId: string;
+}
+
+export default function TerminalComponent({ tabId }: TerminalComponentProps) {
   const terminalRef = useRef<HTMLDivElement>(null);
   const terminalInstanceRef = useRef<any>(null);
   const fitAddonRef = useRef<any>(null);
@@ -41,6 +46,20 @@ export default function TerminalComponent() {
 
   useEffect(() => {
     if (!isMounted || !terminalRef.current) return;
+
+    // Si le terminal existe déjà, juste le redimensionner
+    if (terminalInstanceRef.current && fitAddonRef.current) {
+      setTimeout(() => {
+        try {
+          fitAddonRef.current.fit();
+          const { cols, rows } = terminalInstanceRef.current;
+          window.electronAPI?.terminal.resize(tabId, cols, rows);
+        } catch (error) {
+          console.error("Error resizing existing terminal:", error);
+        }
+      }, 50);
+      return;
+    }
 
     // Vérifier que l'API Electron est disponible
     if (typeof window === "undefined" || !window.electronAPI) {
@@ -98,7 +117,7 @@ export default function TerminalComponent() {
         try {
           fitAddon.fit();
           const { cols, rows } = term;
-          window.electronAPI?.terminal.resize(cols, rows);
+          window.electronAPI?.terminal.resize(tabId, cols, rows);
         } catch (error) {
           console.error("Error fitting terminal:", error);
         }
@@ -107,28 +126,36 @@ export default function TerminalComponent() {
       terminalInstanceRef.current = term;
       fitAddonRef.current = fitAddon;
 
-      // Créer le processus PTY
-      window.electronAPI.terminal.create().then((result) => {
-        if (result.success) {
-          setIsReady(true);
-        } else {
-          term.writeln(`\x1b[31mError creating terminal: ${result.error}\x1b[0m`);
-        }
-      });
+      // Créer le processus PTY pour cet onglet spécifique
+      if (window.electronAPI) {
+        window.electronAPI.terminal.create(tabId).then((result) => {
+          if (result.success) {
+            setIsReady(true);
+          } else {
+            term.writeln(`\x1b[31mError creating terminal: ${result.error}\x1b[0m`);
+          }
+        });
 
-      // Écouter les données du terminal
-      window.electronAPI.terminal.onData((data) => {
-        term.write(data);
-      });
+        // Écouter les données du terminal (filtrer par tabId)
+        window.electronAPI.terminal.onData((dataTabId, data) => {
+          // Ne traiter que les données pour cet onglet
+          if (dataTabId === tabId) {
+            term.write(data);
+          }
+        });
 
-      // Écouter la fermeture du terminal
-      window.electronAPI.terminal.onExit((code) => {
-        term.writeln(`\r\n\x1b[31mTerminal exited with code ${code}\x1b[0m`);
-      });
+        // Écouter la fermeture du terminal (filtrer par tabId)
+        window.electronAPI.terminal.onExit((dataTabId, code) => {
+          // Ne traiter que les événements pour cet onglet
+          if (dataTabId === tabId) {
+            term.writeln(`\r\n\x1b[31mTerminal exited with code ${code}\x1b[0m`);
+          }
+        });
+      }
 
       // Gérer l'input utilisateur
-      term.onData((data) => {
-        window.electronAPI?.terminal.write(data);
+      term.onData((data: string) => {
+        window.electronAPI?.terminal.write(tabId, data);
       });
 
       // Redimensionner le terminal quand la fenêtre change de taille
@@ -137,7 +164,7 @@ export default function TerminalComponent() {
           try {
             fitAddonRef.current.fit();
             const { cols, rows } = term;
-            window.electronAPI?.terminal.resize(cols, rows);
+            window.electronAPI?.terminal.resize(tabId, cols, rows);
           } catch (error) {
             console.error("Error resizing terminal:", error);
           }
@@ -151,6 +178,8 @@ export default function TerminalComponent() {
         window.removeEventListener("resize", handleResize);
         window.electronAPI?.terminal.removeAllListeners("terminal:data");
         window.electronAPI?.terminal.removeAllListeners("terminal:exit");
+        // Fermer le processus PTY pour cet onglet
+        window.electronAPI?.terminal.close(tabId);
         if (terminalInstanceRef.current) {
           terminalInstanceRef.current.dispose();
           terminalInstanceRef.current = null;
@@ -158,13 +187,12 @@ export default function TerminalComponent() {
       };
     });
 
-    // Cleanup au démontage
+    // Cleanup au démontage (seulement si le composant est vraiment détruit)
     return () => {
-      if (cleanup) {
-        cleanup();
-      }
+      // Ne pas nettoyer ici car on veut conserver le terminal
+      // Le cleanup se fera uniquement si l'onglet est fermé
     };
-  }, [isMounted]);
+  }, [isMounted, tabId]);
 
   return (
     <div className="fixed inset-0 bg-[#1e1e1e] flex flex-col">
