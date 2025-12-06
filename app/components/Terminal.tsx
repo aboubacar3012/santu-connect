@@ -7,6 +7,7 @@ const loadXterm = async () => {
   if (typeof window !== "undefined") {
     const { Terminal } = await import("xterm");
     const { FitAddon } = await import("@xterm/addon-fit");
+    // @ts-ignore
     await import("xterm/css/xterm.css");
     return { Terminal, FitAddon };
   }
@@ -87,7 +88,7 @@ export default function TerminalComponent({ tabId }: TerminalComponentProps) {
           foreground: "#d4d4d4",
           cursor: "#aeafad",
           cursorAccent: "#000000",
-          selection: "#264f78",
+          // selection: "#264f78",
           black: "#000000",
           red: "#cd3131",
           green: "#0dbc79",

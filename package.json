@@ -3,6 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "main": "main/main.js",
+  "description": "Terminal application built with Electron and Next.js",
+  "author": "Santu",
   "scripts": {
     "devold": "next dev",
     "buildold": "next build",
@@ -10,7 +12,10 @@
     "lint": "eslint",
     "postinstall": "CXXFLAGS='-std=c++20' CPPFLAGS='-std=c++20' electron-rebuild",
     "dev": "concurrently -n \"NEXT,ELECTRON\" -c \"yellow,blue\" --kill-others \"next dev --webpack\" \"electron .\"",
-    "build": "next build --webpack && electron-builder"
+    "build": "next build --webpack && electron-builder",
+    "build:mac": "next build --webpack && electron-builder --mac",
+    "build:win": "next build --webpack && electron-builder --win",
+    "build:linux": "next build --webpack && electron-builder --linux"
   },
   "dependencies": {
     "@xterm/addon-fit": "^0.10.0",

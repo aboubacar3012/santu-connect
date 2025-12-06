@@ -1,62 +1,145 @@
+/**
+ * FICHIER PRINCIPAL DU PROCESSUS MAIN D'ELECTRON
+ * 
+ * Ce fichier est le processus principal (main process) de l'application Electron.
+ * Il s'exécute dans un environnement Node.js avec accès complet aux APIs système.
+ * 
+ * RÔLES PRINCIPAUX :
+ * - Gérer le cycle de vie de l'application Electron
+ * - Créer et gérer les fenêtres de l'application
+ * - Créer et gérer les processus de terminal (PTY) pour chaque onglet
+ * - Servir de pont de communication entre le processus de rendu (renderer) et le système
+ * - Gérer la communication IPC (Inter-Process Communication) avec le renderer
+ */
+
+// Import des modules Electron nécessaires
 const { app, BrowserWindow, ipcMain } = require("electron");
+// Module pour servir les fichiers statiques en mode production
 const serve = require("electron-serve");
+// Module Node.js pour gérer les chemins de fichiers
 const path = require("path");
+// Module pour créer des terminaux pseudo-TTY (pseudo-terminal)
+// Permet d'exécuter des shells interactifs dans l'application
 const pty = require("node-pty");
 
+/**
+ * Configuration du serveur de fichiers statiques
+ * En mode production (app.isPackaged = true), on sert les fichiers depuis le dossier "out"
+ * En mode développement, cette variable reste null car on utilise le serveur Next.js
+ */
 const appServe = app.isPackaged ? serve({
   directory: path.join(__dirname, "../out")
 }) : null;
 
-// Map pour stocker les instances PTY par onglet (tabId)
+/**
+ * Map pour stocker les instances PTY par onglet (tabId)
+ * Structure : Map<tabId, ptyProcess>
+ * Permet de gérer plusieurs terminaux simultanément, un par onglet
+ * Chaque onglet a son propre processus de terminal indépendant
+ */
 const ptyProcesses = new Map();
+
+/**
+ * Référence à la fenêtre principale de l'application
+ * Utilisée pour envoyer des messages au processus de rendu via IPC
+ */
 let mainWindow = null;
 
+/**
+ * Fonction pour créer la fenêtre principale de l'application
+ * Cette fonction configure et initialise la fenêtre Electron avec les bonnes options de sécurité
+ */
 const createWindow = () => {
+  // Création de la fenêtre avec ses propriétés
   const win = new BrowserWindow({
-    width: 800,
-    height: 600,
-    minWidth: 600,
-    minHeight: 400,
-    backgroundColor: "#1e1e1e",
+    width: 800,              // Largeur initiale
+    height: 600,            // Hauteur initiale
+    minWidth: 600,          // Largeur minimale
+    minHeight: 400,         // Hauteur minimale
+    backgroundColor: "#1e1e1e",  // Couleur de fond (thème sombre)
     webPreferences: {
+      // Chemin vers le script de préchargement qui expose l'API Electron au renderer
       preload: path.join(__dirname, "preload.js"),
+      // Désactive l'intégration Node.js dans le renderer (sécurité)
+      // Le renderer n'a pas accès direct à Node.js
       nodeIntegration: false,
+      // Active l'isolation de contexte (sécurité)
+      // Sépare le contexte du script de préchargement du contexte de la page web
       contextIsolation: true
     }
   });
 
+  // Sauvegarder la référence de la fenêtre principale
   mainWindow = win;
 
-  // Afficher la fenêtre en plein écran par défaut
+  // Afficher la fenêtre en plein écran par défaut pour une meilleure expérience utilisateur
   win.maximize();
 
+  // Charger le contenu selon le mode (production ou développement)
   if (app.isPackaged) {
+    // MODE PRODUCTION : Charger les fichiers statiques depuis le dossier "out"
     appServe(win).then(() => {
+      // Charger l'application via le protocole personnalisé "app://"
       win.loadURL("app://-");
     });
   } else {
+    // MODE DÉVELOPPEMENT : Charger depuis le serveur Next.js local
     win.loadURL("http://localhost:3000");
+    // Option pour ouvrir les DevTools (actuellement commenté)
     // win.webContents.openDevTools();
+    
+    // Gérer les erreurs de chargement en mode développement
+    // Si le chargement échoue (serveur pas encore démarré), recharger automatiquement
     win.webContents.on("did-fail-load", (e, code, desc) => {
       win.webContents.reloadIgnoringCache();
     });
   }
 }
 
+/**
+ * GESTION DU CYCLE DE VIE DE L'APPLICATION
+ */
+
+// Événement déclenché quand Electron est prêt à créer des fenêtres
+// C'est le point d'entrée principal de l'application
 app.on("ready", () => {
     createWindow();
 });
 
+// Événement déclenché quand toutes les fenêtres sont fermées
+// Sur macOS, l'application reste active même sans fenêtre (comportement standard)
+// Sur les autres OS, on quitte l'application
 app.on("window-all-closed", () => {
     if(process.platform !== "darwin"){
         app.quit();
     }
 });
 
-// Handler IPC pour créer le terminal PTY
+/**
+ * HANDLERS IPC (Inter-Process Communication)
+ * 
+ * Ces handlers permettent au processus de rendu (renderer) de communiquer
+ * avec le processus principal pour gérer les terminaux.
+ */
+
+/**
+ * Handler IPC pour créer un nouveau terminal PTY pour un onglet spécifique
+ * 
+ * @param {string} tabId - Identifiant unique de l'onglet qui demande le terminal
+ * @returns {Object} - { success: boolean, error?: string }
+ * 
+ * Cette fonction :
+ * 1. Vérifie si un terminal existe déjà pour cet onglet et le ferme si nécessaire
+ * 2. Détermine le shell approprié selon l'OS (PowerShell sur Windows, shell par défaut sur Unix)
+ * 3. Configure les options du shell (interactif, login shell pour charger les configs)
+ * 4. Crée un processus PTY avec les bonnes variables d'environnement
+ * 5. Configure les listeners pour les données et la fermeture du terminal
+ * 6. Stocke le processus dans la Map pour référence future
+ */
 ipcMain.handle("terminal:create", (event, tabId) => {
     try {
         // Si un terminal existe déjà pour cet onglet, le fermer d'abord
+        // Cela évite les fuites de mémoire et les processus zombies
         const existingProcess = ptyProcesses.get(tabId);
         if (existingProcess) {
             existingProcess.kill();
@@ -64,47 +147,59 @@ ipcMain.handle("terminal:create", (event, tabId) => {
         }
 
         // Déterminer le shell selon l'OS
+        // Windows utilise PowerShell, Unix/Mac utilise le shell de l'utilisateur ou bash par défaut
         let shell = process.platform === "win32" ? "powershell.exe" : process.env.SHELL || "/bin/bash";
         let args = [];
         
-        // Pour Zsh, utiliser les options -i (interactive) et -l (login) pour charger la config
+        // Pour Zsh et Bash, utiliser les options -i (interactive) et -l (login)
+        // -i : mode interactif (charge .bashrc, .zshrc, etc.)
+        // -l : login shell (charge les fichiers de configuration complets)
+        // Ces options garantissent que le terminal se comporte comme un terminal natif
         if (shell.includes("zsh")) {
             args = ["-i", "-l"];
         } else if (shell.includes("bash")) {
             args = ["-i", "-l"];
         }
         
-        // Créer l'environnement avec les variables nécessaires
+        // Créer l'environnement avec les variables nécessaires pour le terminal
+        // TERM et COLORTERM permettent au terminal d'afficher les couleurs correctement
         const env = {
-            ...process.env,
-            TERM: "xterm-256color",
-            COLORTERM: "truecolor"
+            ...process.env,              // Hériter de toutes les variables d'environnement du processus parent
+            TERM: "xterm-256color",      // Type de terminal (support 256 couleurs)
+            COLORTERM: "truecolor"       // Support des vraies couleurs (24 bits)
         };
         
         // Créer le processus PTY pour cet onglet spécifique
+        // Un PTY (pseudo-terminal) simule un terminal réel et permet l'interaction avec le shell
         const ptyProcess = pty.spawn(shell, args, {
-            name: "xterm-256color",
-            cols: 80,
-            rows: 24,
-            cwd: process.env.HOME || process.env.USERPROFILE || process.cwd(),
-            env: env
+            name: "xterm-256color",      // Nom du terminal (pour les applications qui le lisent)
+            cols: 80,                    // Nombre de colonnes initial
+            rows: 24,                    // Nombre de lignes initial
+            cwd: process.env.HOME || process.env.USERPROFILE || process.cwd(),  // Répertoire de travail
+            env: env                     // Variables d'environnement
         });
 
-        // Stocker le processus avec son tabId
+        // Stocker le processus avec son tabId dans la Map
+        // Permet de retrouver le processus plus tard pour écrire, redimensionner, ou fermer
         ptyProcesses.set(tabId, ptyProcess);
 
-        // Écouter les données du terminal et les envoyer au renderer avec le tabId
+        // Écouter les données sortantes du terminal (stdout/stderr)
+        // Quand le shell ou une commande écrit quelque chose, on l'envoie au renderer
         ptyProcess.onData((data) => {
+            // Vérifier que la fenêtre existe toujours avant d'envoyer
             if (mainWindow && !mainWindow.isDestroyed()) {
+                // Envoyer les données avec le tabId pour que le renderer sache quel onglet mettre à jour
                 mainWindow.webContents.send("terminal:data", { tabId, data });
             }
         });
 
-        // Gérer la fermeture du terminal
+        // Gérer la fermeture du terminal (quand l'utilisateur tape "exit" ou ferme le shell)
         ptyProcess.onExit((code) => {
+            // Informer le renderer que le terminal s'est fermé
             if (mainWindow && !mainWindow.isDestroyed()) {
                 mainWindow.webContents.send("terminal:exit", { tabId, code });
             }
+            // Nettoyer la Map en supprimant le processus terminé
             ptyProcesses.delete(tabId);
         });
 
@@ -115,19 +210,40 @@ ipcMain.handle("terminal:create", (event, tabId) => {
     }
 });
 
-// Handler pour écrire dans le terminal
+/**
+ * Handler pour écrire des données dans le terminal (stdin)
+ * 
+ * Quand l'utilisateur tape dans le terminal de l'interface, cette fonction
+ * transmet les caractères au processus PTY correspondant.
+ * 
+ * @param {string} tabId - Identifiant de l'onglet
+ * @param {string} data - Données à écrire (caractères tapés par l'utilisateur)
+ */
 ipcMain.on("terminal:write", (event, { tabId, data }) => {
     const ptyProcess = ptyProcesses.get(tabId);
     if (ptyProcess) {
+        // Écrire les données dans le stdin du processus PTY
+        // Cela simule la frappe au clavier dans le terminal
         ptyProcess.write(data);
     }
 });
 
-// Handler pour redimensionner le terminal
+/**
+ * Handler pour redimensionner le terminal
+ * 
+ * Quand l'utilisateur redimensionne la fenêtre ou l'onglet du terminal,
+ * cette fonction met à jour la taille du PTY pour correspondre à la nouvelle taille.
+ * 
+ * @param {string} tabId - Identifiant de l'onglet
+ * @param {number} cols - Nouveau nombre de colonnes
+ * @param {number} rows - Nouveau nombre de lignes
+ */
 ipcMain.on("terminal:resize", (event, { tabId, cols, rows }) => {
     const ptyProcess = ptyProcesses.get(tabId);
     if (ptyProcess) {
         try {
+            // Redimensionner le PTY pour qu'il corresponde à la taille de l'affichage
+            // Important pour que les applications en mode plein écran (comme vim, htop) fonctionnent correctement
             ptyProcess.resize(cols, rows);
         } catch (error) {
             console.error("Error resizing terminal:", error);
@@ -135,19 +251,36 @@ ipcMain.on("terminal:resize", (event, { tabId, cols, rows }) => {
     }
 });
 
-// Handler pour fermer un terminal spécifique
+/**
+ * Handler pour fermer un terminal spécifique
+ * 
+ * Appelé quand l'utilisateur ferme un onglet de terminal ou que l'application
+ * demande explicitement la fermeture d'un terminal.
+ * 
+ * @param {string} tabId - Identifiant de l'onglet à fermer
+ */
 ipcMain.on("terminal:close", (event, tabId) => {
     const ptyProcess = ptyProcesses.get(tabId);
     if (ptyProcess) {
+        // Tuer le processus PTY
         ptyProcess.kill();
+        // Retirer le processus de la Map pour libérer la mémoire
         ptyProcesses.delete(tabId);
     }
 });
 
-// Nettoyer tous les processus PTY à la fermeture de l'application
+/**
+ * Nettoyer tous les processus PTY à la fermeture de l'application
+ * 
+ * Cette fonction est appelée avant que l'application ne se ferme complètement.
+ * Elle garantit que tous les processus de terminal sont correctement terminés
+ * pour éviter les processus zombies et les fuites de ressources.
+ */
 app.on("before-quit", () => {
+    // Parcourir tous les processus PTY et les tuer
     ptyProcesses.forEach((ptyProcess) => {
         ptyProcess.kill();
     });
+    // Vider la Map pour libérer la mémoire
     ptyProcesses.clear();
 });
