@@ -221,4 +221,42 @@ contextBridge.exposeInMainWorld("electronAPI", {
          */
         disconnect: (connectionId) => ipcRenderer.invoke("ssh:disconnect", connectionId),
     },
+    
+    /**
+     * APIs spécifiques au stockage chiffré des données
+     * 
+     * Ces fonctions permettent de lire et écrire les serveurs et credentials
+     * dans des fichiers JSON chiffrés stockés dans ~/.santu-connect/
+     */
+    storage: {
+        /**
+         * Lire les serveurs depuis le fichier chiffré
+         * 
+         * @returns {Promise<Object>} - { success: boolean, data?: Array, error?: string }
+         */
+        readServers: () => ipcRenderer.invoke("storage:readServers"),
+        
+        /**
+         * Écrire les serveurs dans le fichier chiffré
+         * 
+         * @param {Array} servers - Liste des serveurs à sauvegarder
+         * @returns {Promise<Object>} - { success: boolean, error?: string }
+         */
+        writeServers: (servers) => ipcRenderer.invoke("storage:writeServers", servers),
+        
+        /**
+         * Lire les credentials depuis le fichier chiffré
+         * 
+         * @returns {Promise<Object>} - { success: boolean, data?: Array, error?: string }
+         */
+        readCredentials: () => ipcRenderer.invoke("storage:readCredentials"),
+        
+        /**
+         * Écrire les credentials dans le fichier chiffré
+         * 
+         * @param {Array} credentials - Liste des credentials à sauvegarder
+         * @returns {Promise<Object>} - { success: boolean, error?: string }
+         */
+        writeCredentials: (credentials) => ipcRenderer.invoke("storage:writeCredentials", credentials),
+    },
 });

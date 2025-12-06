@@ -50,6 +50,21 @@ const pty = require("node-pty");
 const Client = require("ssh2-sftp-client");
 // Module pour les connexions SSH (utilisé pour les terminaux distants)
 const { Client: SSH2Client } = require("ssh2");
+// Modules pour le stockage chiffré des données
+let fileStorage;
+try {
+    fileStorage = require("./lib/fileStorage");
+    console.log("FileStorage module loaded successfully");
+} catch (error) {
+    console.error("Error loading fileStorage module:", error);
+    // Créer un module fallback pour éviter les erreurs
+    fileStorage = {
+        readServers: async () => [],
+        writeServers: async () => {},
+        readCredentials: async () => [],
+        writeCredentials: async () => {}
+    };
+}
 
 /**
  * Configuration du serveur de fichiers statiques
@@ -827,6 +842,74 @@ ipcMain.handle("ssh:disconnect", async (event, connectionId) => {
         return { success: true };
     } catch (error) {
         console.error("Error disconnecting SSH:", error);
+        return { success: false, error: error.message };
+    }
+});
+
+/**
+ * ============================================
+ * HANDLERS IPC POUR LE STOCKAGE CHIFFRÉ
+ * ============================================
+ */
+
+/**
+ * Handler IPC pour lire les serveurs depuis le fichier chiffré
+ * 
+ * @returns {Promise<Array>} Liste des serveurs
+ */
+ipcMain.handle("storage:readServers", async () => {
+    try {
+        const servers = await fileStorage.readServers();
+        return { success: true, data: servers };
+    } catch (error) {
+        console.error("Error reading servers:", error);
+        return { success: false, error: error.message, data: [] };
+    }
+});
+
+/**
+ * Handler IPC pour écrire les serveurs dans le fichier chiffré
+ * 
+ * @param {Array} servers - Liste des serveurs à sauvegarder
+ * @returns {Promise<Object>} - { success: boolean, error?: string }
+ */
+ipcMain.handle("storage:writeServers", async (event, servers) => {
+    try {
+        await fileStorage.writeServers(servers);
+        return { success: true };
+    } catch (error) {
+        console.error("Error writing servers:", error);
+        return { success: false, error: error.message };
+    }
+});
+
+/**
+ * Handler IPC pour lire les credentials depuis le fichier chiffré
+ * 
+ * @returns {Promise<Array>} Liste des credentials
+ */
+ipcMain.handle("storage:readCredentials", async () => {
+    try {
+        const credentials = await fileStorage.readCredentials();
+        return { success: true, data: credentials };
+    } catch (error) {
+        console.error("Error reading credentials:", error);
+        return { success: false, error: error.message, data: [] };
+    }
+});
+
+/**
+ * Handler IPC pour écrire les credentials dans le fichier chiffré
+ * 
+ * @param {Array} credentials - Liste des credentials à sauvegarder
+ * @returns {Promise<Object>} - { success: boolean, error?: string }
+ */
+ipcMain.handle("storage:writeCredentials", async (event, credentials) => {
+    try {
+        await fileStorage.writeCredentials(credentials);
+        return { success: true };
+    } catch (error) {
+        console.error("Error writing credentials:", error);
         return { success: false, error: error.message };
     }
 });

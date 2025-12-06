@@ -13,38 +13,59 @@ export interface Credential {
   description?: string;
 }
 
-const STORAGE_KEY = "santu-connect-credentials";
-
 /**
- * Hook personnalisé pour gérer les credentials (clés SSH, mots de passe) dans le localStorage
+ * Hook personnalisé pour gérer les credentials (clés SSH, mots de passe) dans des fichiers chiffrés
+ * Les données sont stockées dans ~/.santu-connect/credentials.encrypted.json
  */
 export function useCredentials() {
   const [credentials, setCredentials] = useState<Credential[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
-  // Charger les credentials depuis le localStorage au montage
+  // Charger les credentials depuis le fichier chiffré au montage
   useEffect(() => {
-    try {
-      const stored = localStorage.getItem(STORAGE_KEY);
-      if (stored) {
-        const parsedCredentials = JSON.parse(stored) as Credential[];
-        setCredentials(parsedCredentials);
+    const loadCredentials = async () => {
+      try {
+        if (typeof window !== "undefined" && window.electronAPI?.storage) {
+          const result = await window.electronAPI.storage.readCredentials();
+          if (result.success && result.data) {
+            setCredentials(result.data);
+          } else {
+            console.error("Error loading credentials:", result.error);
+            setCredentials([]);
+          }
+        } else {
+          // Fallback si Electron API n'est pas disponible (mode développement web)
+          console.warn("Electron API not available, using empty array");
+          setCredentials([]);
+        }
+      } catch (error) {
+        console.error("Error loading credentials from encrypted file:", error);
+        setCredentials([]);
+      } finally {
+        setIsLoading(false);
       }
-    } catch (error) {
-      console.error("Error loading credentials from localStorage:", error);
-    } finally {
-      setIsLoading(false);
-    }
+    };
+
+    loadCredentials();
   }, []);
 
-  // Sauvegarder les credentials dans le localStorage à chaque modification
+  // Sauvegarder les credentials dans le fichier chiffré à chaque modification
   useEffect(() => {
     if (!isLoading) {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(credentials));
-      } catch (error) {
-        console.error("Error saving credentials to localStorage:", error);
-      }
+      const saveCredentials = async () => {
+        try {
+          if (typeof window !== "undefined" && window.electronAPI?.storage) {
+            const result = await window.electronAPI.storage.writeCredentials(credentials);
+            if (!result.success) {
+              console.error("Error saving credentials:", result.error);
+            }
+          }
+        } catch (error) {
+          console.error("Error saving credentials to encrypted file:", error);
+        }
+      };
+
+      saveCredentials();
     }
   }, [credentials, isLoading]);
 

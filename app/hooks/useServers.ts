@@ -8,39 +8,60 @@ export interface Server extends ServerFormData {
   id: string;
 }
 
-const STORAGE_KEY = "santu-connect-servers";
-
 /**
- * Hook personnalisé pour gérer les serveurs dans le localStorage
+ * Hook personnalisé pour gérer les serveurs dans des fichiers chiffrés
+ * Les données sont stockées dans ~/.santu-connect/servers.encrypted.json
  * Permet d'ajouter, récupérer et supprimer des serveurs
  */
 export function useServers() {
   const [servers, setServers] = useState<Server[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
-  // Charger les serveurs depuis le localStorage au montage
+  // Charger les serveurs depuis le fichier chiffré au montage
   useEffect(() => {
-    try {
-      const stored = localStorage.getItem(STORAGE_KEY);
-      if (stored) {
-        const parsedServers = JSON.parse(stored) as Server[];
-        setServers(parsedServers);
+    const loadServers = async () => {
+      try {
+        if (typeof window !== "undefined" && window.electronAPI?.storage) {
+          const result = await window.electronAPI.storage.readServers();
+          if (result.success && result.data) {
+            setServers(result.data);
+          } else {
+            console.error("Error loading servers:", result.error);
+            setServers([]);
+          }
+        } else {
+          // Fallback si Electron API n'est pas disponible (mode développement web)
+          console.warn("Electron API not available, using empty array");
+          setServers([]);
+        }
+      } catch (error) {
+        console.error("Error loading servers from encrypted file:", error);
+        setServers([]);
+      } finally {
+        setIsLoading(false);
       }
-    } catch (error) {
-      console.error("Error loading servers from localStorage:", error);
-    } finally {
-      setIsLoading(false);
-    }
+    };
+
+    loadServers();
   }, []);
 
-  // Sauvegarder les serveurs dans le localStorage à chaque modification
+  // Sauvegarder les serveurs dans le fichier chiffré à chaque modification
   useEffect(() => {
     if (!isLoading) {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(servers));
-      } catch (error) {
-        console.error("Error saving servers to localStorage:", error);
-      }
+      const saveServers = async () => {
+        try {
+          if (typeof window !== "undefined" && window.electronAPI?.storage) {
+            const result = await window.electronAPI.storage.writeServers(servers);
+            if (!result.success) {
+              console.error("Error saving servers:", result.error);
+            }
+          }
+        } catch (error) {
+          console.error("Error saving servers to encrypted file:", error);
+        }
+      };
+
+      saveServers();
     }
   }, [servers, isLoading]);
 
