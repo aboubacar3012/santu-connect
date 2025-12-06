@@ -509,7 +509,7 @@ export default function SFTPExplorer({}: SFTPExplorerProps) {
   // Formulaire de connexion SFTP
   if (showConnectionForm) {
     return (
-      <div className="fixed inset-0 bg-[#1e1e1e] flex items-center justify-center" style={{ top: "40px" }}>
+      <div className="absolute inset-0 bg-[#1e1e1e] flex items-center justify-center" style={{ top: "40px" }}>
         <div className="bg-[#252526] border border-[#3e3e42] rounded-lg p-6 w-96">
           <div className="flex items-center gap-2 mb-4">
             <Server size={20} className="text-blue-400" />
@@ -596,8 +596,9 @@ export default function SFTPExplorer({}: SFTPExplorerProps) {
     );
   }
 
+
   return (
-    <div className="fixed inset-0 bg-[#1e1e1e] flex flex-col" style={{ top: "40px" }}>
+    <div className="absolute inset-0 bg-[#1e1e1e] flex flex-col" >
       {/* Split view : Local à gauche, SFTP à droite */}
       <div className="flex-1 flex">
         {/* Panneau Local (gauche) */}

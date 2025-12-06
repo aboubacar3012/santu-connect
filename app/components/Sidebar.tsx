@@ -1,5 +1,7 @@
 "use client";
 
+import ServersSection from "./ServersSection";
+
 interface SidebarProps {
   isOpen: boolean;
   onClose: () => void;
@@ -10,13 +12,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
 
   return (
     <>
-      {/* Overlay pour fermer le panneau en cliquant à l'extérieur */}
-      <div
-        className="fixed inset-0 bg-black/50 z-40"
-        onClick={onClose}
-      />
-      
-      {/* Panneau latéral */}
+      {/* Panneau latéral - affichage persistant */}
       <div className="fixed top-0 left-0 h-full w-48 bg-[#252526] border-r border-[#3e3e42] z-50 flex flex-col">
         {/* En-tête du panneau */}
         <div className="h-10 flex items-center justify-between px-4 border-b border-[#3e3e42] bg-[#2d2d30]">
@@ -45,26 +41,8 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
         {/* Contenu du panneau */}
         <div className="flex-1 overflow-y-auto p-4">
           <div className="space-y-4">
-            {/* Section exemple */}
-            <div>
-              <ul className="space-y-1">
-                <li>
-                  <button className="w-full text-left px-2 py-1.5 text-sm text-gray-300 hover:bg-[#2d2d30] rounded transition-colors">
-                    Option 1
-                  </button>
-                </li>
-                <li>
-                  <button className="w-full text-left px-2 py-1.5 text-sm text-gray-300 hover:bg-[#2d2d30] rounded transition-colors">
-                    Option 2
-                  </button>
-                </li>
-                <li>
-                  <button className="w-full text-left px-2 py-1.5 text-sm text-gray-300 hover:bg-[#2d2d30] rounded transition-colors">
-                    Option 3
-                  </button>
-                </li>
-              </ul>
-            </div>
+            {/* Section serveurs */}
+            <ServersSection />
           </div>
         </div>
       </div>

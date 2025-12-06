@@ -206,7 +206,7 @@ export default function TerminalComponent({ tabId }: TerminalComponentProps) {
   }, [isMounted, tabId]);
 
   return (
-    <div className="fixed inset-0 bg-[#1e1e1e] flex flex-col">
+    <div className="absolute inset-0 bg-[#1e1e1e] flex flex-col">
       <div className="flex-1 p-4 pt-14">
         <div ref={terminalRef} className="h-full w-full" />
       </div>
