@@ -1,6 +1,7 @@
 "use client";
 
 import type { Tab } from "../page";
+import { PanelLeft, PanelLeftOpen } from "lucide-react";
 
 interface HeaderProps {
   tabs: Tab[];
@@ -8,12 +9,33 @@ interface HeaderProps {
   onNewTab: () => void;
   onCloseTab: (tabId: string) => void;
   onSelectTab: (tabId: string) => void;
+  onToggleSidebar?: () => void;
+  isSidebarOpen?: boolean;
 }
 
-export default function Header({ tabs, activeTabId, onNewTab, onCloseTab, onSelectTab }: HeaderProps) {
+export default function Header({ tabs, activeTabId, onNewTab, onCloseTab, onSelectTab, onToggleSidebar, isSidebarOpen }: HeaderProps) {
   return (
-    <div className="fixed top-0 left-0 right-0 z-50 bg-[#2d2d30] border-b border-[#3e3e42] h-10 flex items-center">
+    <div 
+      className="fixed top-0 left-0 right-0 z-50 bg-[#2d2d30] border-b border-[#3e3e42] h-10 flex items-center transition-all duration-200"
+      style={isSidebarOpen ? { left: "192px" } : {}}
+    >
       <div className="flex items-center justify-start w-full px-2 gap-1 overflow-x-auto">
+        {/* Bouton pour ouvrir/fermer le panneau latéral */}
+        {onToggleSidebar && (
+          <button
+            onClick={onToggleSidebar}
+            className={`p-1.5 text-gray-400 hover:text-white hover:bg-[#3e3e42]/50 rounded-md transition-colors mr-1 ${
+              isSidebarOpen ? "bg-[#3e3e42] text-white" : ""
+            }`}
+            title={isSidebarOpen ? "Fermer le panneau" : "Ouvrir le panneau"}
+          >
+            {isSidebarOpen ? (
+              <PanelLeftOpen size={16} />
+            ) : (
+              <PanelLeft size={16} />
+            )}
+          </button>
+        )}
         {/* Liste des onglets */}
         {tabs.map((tab) => (
           <div

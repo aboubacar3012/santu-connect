@@ -20,6 +20,7 @@
   "dependencies": {
     "@xterm/addon-fit": "^0.10.0",
     "electron-serve": "^3.0.0",
+    "lucide-react": "^0.556.0",
     "next": "16.0.7",
     "node-pty": "^1.0.0",
     "react": "19.2.0",

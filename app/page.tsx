@@ -3,6 +3,7 @@
 import { useState } from "react";
 import TerminalComponent from "./components/Terminal";
 import Header from "./components/Header";
+import Sidebar from "./components/Sidebar";
 
 export interface Tab {
   id: string;
@@ -15,6 +16,7 @@ export default function Home() {
     { id: "1", number: 1, name: "Terminal" }
   ]);
   const [activeTabId, setActiveTabId] = useState<string>("1");
+  const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(false);
 
   const handleNewTab = () => {
     const newNumber = tabs.length + 1;
@@ -59,12 +61,22 @@ export default function Home() {
         onNewTab={handleNewTab}
         onCloseTab={handleCloseTab}
         onSelectTab={setActiveTabId}
+        onToggleSidebar={() => setIsSidebarOpen(!isSidebarOpen)}
+        isSidebarOpen={isSidebarOpen}
       />
+      
+      {/* Panneau latéral */}
+      <Sidebar 
+        isOpen={isSidebarOpen}
+        onClose={() => setIsSidebarOpen(false)}
+      />
+      
       {/* Rendre tous les terminaux mais n'afficher que celui de l'onglet actif */}
       {tabs.map((tab) => (
         <div
           key={tab.id}
           className={activeTabId === tab.id ? "fixed inset-0" : "hidden"}
+          style={isSidebarOpen ? { left: "192px" } : {}}
         >
           <TerminalComponent tabId={tab.id} />
         </div>
