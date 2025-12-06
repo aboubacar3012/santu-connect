@@ -129,9 +129,9 @@ const createWindow = () => {
     // MODE PRODUCTION : Charger les fichiers statiques depuis le dossier "out"
     if (appServe) {
       // Utiliser electron-serve si disponible (méthode recommandée)
-      appServe(win).then(() => {
+    appServe(win).then(() => {
         // Charger l'application via le protocole personnalisé "app://"
-        win.loadURL("app://-");
+      win.loadURL("app://-");
       }).catch((error) => {
         console.error("Error serving app:", error);
         // Fallback : charger directement depuis le système de fichiers
@@ -167,24 +167,36 @@ const createWindow = () => {
 // Événement déclenché quand Electron est prêt à créer des fenêtres
 // C'est le point d'entrée principal de l'application
 app.on("ready", () => {
-    // Sur macOS, créer un menu minimal (vide) car macOS affiche toujours un menu par défaut
-    // Sur Windows/Linux, le menu est masqué avec autoHideMenuBar
-    if (process.platform === "darwin") {
-        // Menu minimal pour macOS (obligatoire pour le système)
-        const template = [
-            {
-                label: app.name,
-                submenu: [
-                    { role: "quit" }
-                ]
-            }
-        ];
-        const menu = Menu.buildFromTemplate(template);
-        Menu.setApplicationMenu(menu);
-    } else {
-        // Sur Windows/Linux, supprimer complètement le menu
-        Menu.setApplicationMenu(null);
-    }
+    // Définir le nom de l'application AVANT de créer le menu
+    app.setName("Santu Connect");
+    
+    // Menu minimal avec les raccourcis standards (Copy/Paste/Cut/Select All)
+    // Ces raccourcis sont essentiels pour le fonctionnement des inputs
+    const template = [
+        {
+            label: "Santu Connect",
+            submenu: [
+                { role: "quit", label: "Quitter Santu Connect" }
+            ]
+        },
+        {
+            label: "Édition",
+            submenu: [
+                { role: "undo", label: "Annuler" },
+                { role: "redo", label: "Rétablir" },
+                { type: "separator" },
+                { role: "cut", label: "Couper" },
+                { role: "copy", label: "Copier" },
+                { role: "paste", label: "Coller" },
+                { role: "delete", label: "Supprimer" },
+                { type: "separator" },
+                { role: "selectAll", label: "Tout sélectionner" }
+            ]
+        }
+    ];
+    
+    const menu = Menu.buildFromTemplate(template);
+    Menu.setApplicationMenu(menu);
     
     createWindow();
 });

@@ -10,10 +10,10 @@ files:
 copyright: "Copyright (c) 2025 Santu"
 win:
   target: ["dir", "portable", "zip"]
-  icon: "resources/icon.ico"
+  icon: "resources/icon.png"
 linux:
   target: ["dir", "appimage", "zip"]
   icon: "resources/icon.png"
 mac:
   target: ["dir", "dmg", "zip"]
-  icon: "resources/icon.icns"
+  icon: "resources/icon.png"
