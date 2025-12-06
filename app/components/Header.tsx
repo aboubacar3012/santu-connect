@@ -1,7 +1,7 @@
 "use client";
 
 import type { Tab } from "../page";
-import { PanelLeft, PanelLeftOpen } from "lucide-react";
+import { PanelLeft, PanelLeftOpen, FolderTree } from "lucide-react";
 
 interface HeaderProps {
   tabs: Tab[];
@@ -14,12 +14,15 @@ interface HeaderProps {
 }
 
 export default function Header({ tabs, activeTabId, onNewTab, onCloseTab, onSelectTab, onToggleSidebar, isSidebarOpen }: HeaderProps) {
+  // Séparer les onglets SFTP et Terminal
+  const sftpTab = tabs.find(tab => tab.type === "sftp");
+  const terminalTabs = tabs.filter(tab => tab.type === "terminal");
   return (
     <div 
-      className="fixed top-0 left-0 right-0 z-50 bg-[#2d2d30] border-b border-[#3e3e42] h-10 flex items-center transition-all duration-200"
+      className="fixed top-0 left-0 right-0 z-50 bg-[#2d2d30] border-b border-[#3e3e42] h-10 flex items-center justify-between transition-all duration-200"
       style={isSidebarOpen ? { left: "192px" } : {}}
     >
-      <div className="flex items-center justify-start w-full px-2 gap-1 overflow-x-auto">
+      <div className="flex items-center justify-start flex-1 px-2 gap-1 overflow-x-auto">
         {/* Bouton pour ouvrir/fermer le panneau latéral */}
         {onToggleSidebar && (
           <button
@@ -36,8 +39,29 @@ export default function Header({ tabs, activeTabId, onNewTab, onCloseTab, onSele
             )}
           </button>
         )}
-        {/* Liste des onglets */}
-        {tabs.map((tab) => (
+        
+        {/* Onglet SFTP à gauche */}
+        {sftpTab && (
+          <div
+            className={`flex items-center gap-1 px-3 py-1.5 rounded-t-md transition-colors min-w-fit ${
+              activeTabId === sftpTab.id
+                ? "bg-[#1e1e1e] text-white border-t border-x border-[#3e3e42]"
+                : "bg-[#3e3e42] text-gray-400 hover:text-white hover:bg-[#3e3e42]/80"
+            }`}
+          >
+            <button
+              onClick={() => onSelectTab(sftpTab.id)}
+              className="flex items-center gap-1.5 text-sm font-medium whitespace-nowrap"
+            >
+              <FolderTree size={14} className="flex-shrink-0" />
+              <span>{sftpTab.name}</span>
+            </button>
+            {/* L'onglet SFTP ne peut pas être fermé */}
+          </div>
+        )}
+        
+        {/* Liste des onglets Terminal */}
+        {terminalTabs.map((tab) => (
           <div
             key={tab.id}
             className={`flex items-center gap-1 px-3 py-1.5 rounded-t-md transition-colors min-w-fit ${
@@ -71,7 +95,7 @@ export default function Header({ tabs, activeTabId, onNewTab, onCloseTab, onSele
               </svg>
               <span>{tab.name}</span>
             </button>
-            {tabs.length > 1 && (
+            {terminalTabs.length > 1 && (
               <button
                 onClick={(e) => {
                   e.stopPropagation();
@@ -98,11 +122,11 @@ export default function Header({ tabs, activeTabId, onNewTab, onCloseTab, onSele
           </div>
         ))}
 
-        {/* Bouton pour ouvrir un nouvel onglet */}
+        {/* Bouton pour ouvrir un nouvel onglet Terminal */}
         <button
           onClick={onNewTab}
           className="p-1.5 text-gray-400 hover:text-white hover:bg-[#3e3e42]/50 rounded-md transition-colors ml-1"
-          title="Nouvel onglet"
+          title="Nouvel onglet Terminal"
         >
           <svg
             width="16"

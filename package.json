@@ -12,7 +12,7 @@
     "lint": "eslint",
     "postinstall": "CXXFLAGS='-std=c++20' CPPFLAGS='-std=c++20' electron-rebuild",
     "dev": "concurrently -n \"NEXT,ELECTRON\" -c \"yellow,blue\" --kill-others \"next dev --webpack\" \"electron .\"",
-    "build": "next build --webpack && electron-builder",
+    "build": "next build",
     "build:mac": "next build --webpack && electron-builder --mac",
     "build:win": "next build --webpack && electron-builder --win",
     "build:linux": "next build --webpack && electron-builder --linux"
@@ -25,6 +25,7 @@
     "node-pty": "^1.0.0",
     "react": "19.2.0",
     "react-dom": "19.2.0",
+    "ssh2-sftp-client": "^12.0.1",
     "xterm": "^5.3.0"
   },
   "devDependencies": {

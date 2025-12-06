@@ -133,4 +133,59 @@ contextBridge.exposeInMainWorld("electronAPI", {
             ipcRenderer.removeAllListeners(channel);
         }
     },
+    
+    /**
+     * APIs spécifiques à SFTP
+     * 
+     * SFTP est une page séparée sans onglets, donc pas besoin de tabId
+     * Ces fonctions encapsulent la communication IPC pour les opérations SFTP,
+     * offrant une interface simple et sûre au code React.
+     */
+    sftp: {
+        /**
+         * Se connecter à un serveur SFTP
+         * 
+         * @param {Object} config - Configuration { host, port, username, password, privateKey? }
+         * @returns {Promise<Object>} - { success: boolean, error?: string }
+         */
+        connect: (config) => ipcRenderer.invoke("sftp:connect", config),
+        
+        /**
+         * Lister les fichiers d'un répertoire SFTP
+         * 
+         * @param {string} remotePath - Chemin du répertoire distant
+         * @returns {Promise<Object>} - { success: boolean, files?: Array, error?: string }
+         */
+        list: (remotePath) => ipcRenderer.invoke("sftp:list", remotePath),
+        
+        /**
+         * Se déconnecter d'un serveur SFTP
+         * 
+         * @returns {Promise<Object>} - { success: boolean, error?: string }
+         */
+        disconnect: () => ipcRenderer.invoke("sftp:disconnect"),
+    },
+    
+    /**
+     * APIs spécifiques au système de fichiers local
+     * 
+     * Ces fonctions permettent d'accéder au système de fichiers local
+     * sans nécessiter de connexion SFTP.
+     */
+    local: {
+        /**
+         * Obtenir le répertoire home de l'utilisateur
+         * 
+         * @returns {Promise<Object>} - { success: boolean, homePath?: string, error?: string }
+         */
+        getHome: () => ipcRenderer.invoke("local:getHome"),
+        
+        /**
+         * Lister les fichiers d'un répertoire local
+         * 
+         * @param {string} localPath - Chemin du répertoire local
+         * @returns {Promise<Object>} - { success: boolean, files?: Array, error?: string }
+         */
+        list: (localPath) => ipcRenderer.invoke("local:list", localPath),
+    },
 });

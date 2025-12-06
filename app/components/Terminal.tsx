@@ -26,6 +26,16 @@ declare global {
         onExit: (callback: (tabId: string, code: number) => void) => void;
         removeAllListeners: (channel: string) => void;
       };
+      // APIs SFTP et Local - séparées du Terminal mais partagées dans la même interface
+      sftp?: {
+        connect: (config: { host: string; port?: number; username: string; password: string; privateKey?: string }) => Promise<{ success: boolean; error?: string }>;
+        list: (remotePath: string) => Promise<{ success: boolean; files?: Array<{ name: string; type: "folder" | "file"; size?: string; modified?: string; permissions?: string }>; error?: string }>;
+        disconnect: () => Promise<{ success: boolean; error?: string }>;
+      };
+      local?: {
+        getHome: () => Promise<{ success: boolean; homePath?: string; error?: string }>;
+        list: (localPath: string) => Promise<{ success: boolean; files?: Array<{ name: string; type: "folder" | "file"; size?: string; modified?: string; permissions?: string }>; error?: string }>;
+      };
     };
   }
 }

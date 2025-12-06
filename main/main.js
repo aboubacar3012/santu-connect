@@ -41,9 +41,13 @@ try {
 }
 // Module Node.js pour gérer les chemins de fichiers
 const path = require("path");
+// Module Node.js pour lire le système de fichiers
+const fs = require("fs").promises;
 // Module pour créer des terminaux pseudo-TTY (pseudo-terminal)
 // Permet d'exécuter des shells interactifs dans l'application
 const pty = require("node-pty");
+// Module pour les connexions SFTP
+const Client = require("ssh2-sftp-client");
 
 /**
  * Configuration du serveur de fichiers statiques
@@ -61,6 +65,13 @@ const appServe = app.isPackaged && serve ? serve({
  * Chaque onglet a son propre processus de terminal indépendant
  */
 const ptyProcesses = new Map();
+
+/**
+ * Map pour stocker les connexions SFTP par onglet (tabId)
+ * Structure : Map<tabId, sftpClient>
+ * Permet de gérer plusieurs connexions SFTP simultanément, une par onglet
+ */
+const sftpClients = new Map();
 
 /**
  * Référence à la fenêtre principale de l'application
@@ -308,17 +319,248 @@ ipcMain.on("terminal:close", (event, tabId) => {
 });
 
 /**
- * Nettoyer tous les processus PTY à la fermeture de l'application
+ * HANDLERS IPC POUR SFTP
+ */
+
+/**
+ * Handler IPC pour se connecter à un serveur SFTP
+ * SFTP n'a qu'une seule connexion (pas d'onglets)
+ * 
+ * @param {Object} config - Configuration de connexion { host, port, username, password, privateKey? }
+ * @returns {Promise<Object>} - { success: boolean, error?: string }
+ */
+ipcMain.handle("sftp:connect", async (event, config) => {
+    try {
+        // SFTP n'a qu'une seule connexion, utiliser un ID fixe
+        const sftpId = "sftp-main";
+        
+        // Si une connexion existe déjà, la fermer d'abord
+        const existingClient = sftpClients.get(sftpId);
+        if (existingClient) {
+            try {
+                await existingClient.end();
+            } catch (error) {
+                console.error("Error closing existing SFTP connection:", error);
+            }
+            sftpClients.delete(sftpId);
+        }
+
+        // Créer une nouvelle connexion SFTP
+        const sftp = new Client();
+        
+        // Configuration de connexion
+        const connectionConfig = {
+            host: config.host,
+            port: config.port || 22,
+            username: config.username,
+            password: config.password,
+            ...(config.privateKey && { privateKey: config.privateKey }),
+            ...(config.passphrase && { passphrase: config.passphrase }),
+            readyTimeout: 20000,
+        };
+
+        // Se connecter
+        await sftp.connect(connectionConfig);
+        
+        // Stocker la connexion avec l'ID fixe
+        sftpClients.set(sftpId, sftp);
+
+        return { success: true };
+    } catch (error) {
+        console.error("Error connecting to SFTP:", error);
+        return { success: false, error: error.message };
+    }
+});
+
+/**
+ * Handler IPC pour lister les fichiers d'un répertoire SFTP
+ * 
+ * @param {string} remotePath - Chemin du répertoire distant
+ * @returns {Promise<Object>} - { success: boolean, files?: Array, error?: string }
+ */
+ipcMain.handle("sftp:list", async (event, remotePath) => {
+    try {
+        const sftpId = "sftp-main";
+        const sftp = sftpClients.get(sftpId);
+        if (!sftp) {
+            return { success: false, error: "No SFTP connection found" };
+        }
+
+        // Lister les fichiers du répertoire
+        const files = await sftp.list(remotePath || ".");
+
+        // Formater les fichiers pour l'interface
+        const formattedFiles = files.map((file) => {
+            const isDirectory = file.type === "d";
+            let permString = null;
+            
+            if (file.permissions) {
+                // file.permissions est déjà un nombre (mode octal)
+                const mode = file.permissions;
+                permString = (isDirectory ? "d" : "-") + 
+                  ((mode & 0o400) ? "r" : "-") +
+                  ((mode & 0o200) ? "w" : "-") +
+                  ((mode & 0o100) ? "x" : "-") +
+                  ((mode & 0o040) ? "r" : "-") +
+                  ((mode & 0o020) ? "w" : "-") +
+                  ((mode & 0o010) ? "x" : "-") +
+                  ((mode & 0o004) ? "r" : "-") +
+                  ((mode & 0o002) ? "w" : "-") +
+                  ((mode & 0o001) ? "x" : "-");
+            }
+
+            return {
+                name: file.name,
+                type: isDirectory ? "folder" : "file",
+                size: file.size ? formatFileSize(file.size) : undefined,
+                modified: file.modifyTime ? new Date(file.modifyTime).toLocaleString() : undefined,
+                permissions: permString,
+            };
+        });
+
+        return { success: true, files: formattedFiles };
+    } catch (error) {
+        console.error("Error listing SFTP files:", error);
+        return { success: false, error: error.message };
+    }
+});
+
+/**
+ * Handler IPC pour se déconnecter d'un serveur SFTP
+ * 
+ * @returns {Promise<Object>} - { success: boolean, error?: string }
+ */
+ipcMain.handle("sftp:disconnect", async (event) => {
+    try {
+        const sftpId = "sftp-main";
+        const sftp = sftpClients.get(sftpId);
+        if (sftp) {
+            await sftp.end();
+            sftpClients.delete(sftpId);
+        }
+        return { success: true };
+    } catch (error) {
+        console.error("Error disconnecting from SFTP:", error);
+        return { success: false, error: error.message };
+    }
+});
+
+/**
+ * HANDLERS IPC POUR LE SYSTÈME DE FICHIERS LOCAL
+ */
+
+/**
+ * Handler IPC pour obtenir le répertoire home de l'utilisateur
+ * 
+ * @returns {Promise<Object>} - { success: boolean, homePath?: string, error?: string }
+ */
+ipcMain.handle("local:getHome", async () => {
+    try {
+        const homePath = process.env.HOME || process.env.USERPROFILE || process.cwd();
+        return { success: true, homePath };
+    } catch (error) {
+        console.error("Error getting home directory:", error);
+        return { success: false, error: error.message };
+    }
+});
+
+/**
+ * Handler IPC pour lister les fichiers d'un répertoire local
+ * 
+ * @param {string} localPath - Chemin du répertoire local
+ * @returns {Promise<Object>} - { success: boolean, files?: Array, error?: string }
+ */
+ipcMain.handle("local:list", async (event, localPath) => {
+    try {
+        // Sécuriser le chemin pour éviter les accès non autorisés
+        const safePath = path.resolve(localPath);
+        
+        // Lire le contenu du répertoire
+        const entries = await fs.readdir(safePath, { withFileTypes: true });
+
+        // Formater les fichiers pour l'interface
+        const formattedFiles = await Promise.all(
+            entries.map(async (entry) => {
+                const fullPath = path.join(safePath, entry.name);
+                const isDirectory = entry.isDirectory();
+                
+                let stats;
+                let size;
+                let modified;
+                let permissions;
+
+                try {
+                    stats = await fs.stat(fullPath);
+                    size = isDirectory ? undefined : formatFileSize(stats.size);
+                    modified = stats.mtime ? new Date(stats.mtime).toLocaleString() : undefined;
+                    
+                    // Convertir les permissions en format Unix
+                    const mode = stats.mode;
+                    permissions = (isDirectory ? "d" : "-") +
+                        ((mode & 0o400) ? "r" : "-") +
+                        ((mode & 0o200) ? "w" : "-") +
+                        ((mode & 0o100) ? "x" : "-") +
+                        ((mode & 0o040) ? "r" : "-") +
+                        ((mode & 0o020) ? "w" : "-") +
+                        ((mode & 0o010) ? "x" : "-") +
+                        ((mode & 0o004) ? "r" : "-") +
+                        ((mode & 0o002) ? "w" : "-") +
+                        ((mode & 0o001) ? "x" : "-");
+                } catch (statError) {
+                    // Si on ne peut pas lire les stats, on continue sans
+                    console.error(`Error getting stats for ${fullPath}:`, statError);
+                }
+
+                return {
+                    name: entry.name,
+                    type: isDirectory ? "folder" : "file",
+                    size,
+                    modified,
+                    permissions,
+                };
+            })
+        );
+
+        return { success: true, files: formattedFiles };
+    } catch (error) {
+        console.error("Error listing local files:", error);
+        return { success: false, error: error.message };
+    }
+});
+
+/**
+ * Fonction utilitaire pour formater la taille des fichiers
+ */
+function formatFileSize(bytes) {
+    if (bytes === 0) return "0 B";
+    const k = 1024;
+    const sizes = ["B", "KB", "MB", "GB", "TB"];
+    const i = Math.floor(Math.log(bytes) / Math.log(k));
+    return Math.round((bytes / Math.pow(k, i)) * 100) / 100 + " " + sizes[i];
+}
+
+/**
+ * Nettoyer tous les processus PTY et connexions SFTP à la fermeture de l'application
  * 
  * Cette fonction est appelée avant que l'application ne se ferme complètement.
- * Elle garantit que tous les processus de terminal sont correctement terminés
+ * Elle garantit que tous les processus de terminal et connexions SFTP sont correctement terminés
  * pour éviter les processus zombies et les fuites de ressources.
  */
-app.on("before-quit", () => {
+app.on("before-quit", async () => {
     // Parcourir tous les processus PTY et les tuer
     ptyProcesses.forEach((ptyProcess) => {
         ptyProcess.kill();
     });
     // Vider la Map pour libérer la mémoire
     ptyProcesses.clear();
+
+    // Fermer toutes les connexions SFTP
+    for (const [tabId, sftp] of sftpClients.entries()) {
+        try {
+            await sftp.end();
+        } catch (error) {
+            console.error(`Error closing SFTP connection for tab ${tabId}:`, error);
+        }
+    }
+    sftpClients.clear();
 });
