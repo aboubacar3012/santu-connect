@@ -8,6 +8,8 @@ files:
   - "package.json"
   - "node_modules/**/*"
 copyright: "Copyright (c) 2025 Santu"
+# Désactiver la reconstruction automatique - le postinstall s'en charge déjà
+npmRebuild: false
 win:
   target: ["dir", "portable", "zip"]
   icon: "resources/icon.png"
